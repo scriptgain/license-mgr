@@ -20,14 +20,75 @@
 <x-demo-banner />
 <div class="min-h-full flex flex-col">
 
-    {{-- Brand accent hairline --}}
-    <div class="h-0.5 bg-gradient-to-r from-brand-600 via-brand-400 to-brand-600"></div>
+@php
+    $nav = [
+        ['type' => 'link', 'label' => 'Dashboard', 'href' => route('dashboard'), 'icon' => 'dashboard',
+            'active' => request()->routeIs('dashboard')],
+        ['type' => 'group', 'label' => 'Licensing', 'icon' => 'license-key',
+            'active' => request()->routeIs('licenses.*', 'customers.*', 'activations.*'),
+            'items' => [
+                ['Licenses', route('licenses.index'), 'license-key', request()->routeIs('licenses.*')],
+                ['Customers', route('customers.index'), 'users', request()->routeIs('customers.*')],
+                ['Activations', route('activations.index'), 'check-circle', request()->routeIs('activations.*')],
+            ]],
+        ['type' => 'group', 'label' => 'Catalog', 'icon' => 'archive',
+            'active' => request()->routeIs('products.*', 'plans.*'),
+            'items' => [
+                ['Products', route('products.index'), 'archive', request()->routeIs('products.*')],
+                ['Plans', route('plans.index'), 'database', request()->routeIs('plans.*')],
+            ]],
+        ['type' => 'group', 'label' => 'Servers', 'icon' => 'server',
+            'active' => request()->routeIs('servers.*', 'locations.*'),
+            'items' => [
+                ['License Servers', route('servers.index'), 'server', request()->routeIs('servers.*')],
+                ['Locations', route('locations.index'), 'home', request()->routeIs('locations.*')],
+            ]],
+    ];
+    // If the current route is inside a top-nav group, expose that group's items
+    // so the layout can render a left menu for it (same pattern as settings).
+    $activeGroupItems = null;
+    foreach ($nav as $navItem) {
+        if (($navItem['type'] ?? '') === 'group' && ($navItem['active'] ?? false)) {
+            $activeGroupItems = $navItem['items'];
+            break;
+        }
+    }
+@endphp
 
-    {{-- Dark top utility bar (house style) --}}
-    <div class="bg-chrome text-slate-300 text-sm ring-1 ring-inset ring-white/5">
+{{-- Both tiers live inside ONE <header>: a slim dark utility strip, then the
+     white main navbar with a hairline under it. They used to be siblings, which
+     is the single-row shape the house rules reject - and it is invisible in a
+     screenshot, because the two tiers look the same either way. --}}
+<header x-data="{ mobileOpen: false }" class="sticky top-0 z-30">
+
+    {{-- The brand accent hairline is the utility strip's own top border, not a
+         separate element. As a sibling it counted as a TIER, which pushed the
+         dark strip into the main-navbar slot and had the chrome reported as a
+         dark navbar on every page. --}}
+
+    {{-- Tier one: dark utility strip. Links here carry a LEFT and RIGHT border
+         always and never a top or bottom one, and the hover changes the color of
+         the two that are already there. A box drawn around a link in a one-line
+         strip crowds the text. This shape belongs to the strip and nowhere
+         else. --}}
+    <div class="utility-strip bg-chrome text-slate-300 text-sm" data-chrome="utility" style="border-top:2px solid var(--color-brand-500)">
         <div class="{{ $maxWidth }} mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex h-12 items-center justify-between gap-4">
-                <x-brand class="text-white" />
+            <div class="flex h-10 items-center justify-between gap-4">
+                <div class="flex items-center gap-1">
+                    <a href="{{ route('dashboard') }}" class="strip-link" data-tip="Back to the dashboard">
+                        <x-icon name="home" class="w-3.5 h-3.5" />Home
+                    </a>
+                    @if (\Illuminate\Support\Facades\Route::has('docs'))
+                        <a href="{{ route('docs') }}" class="strip-link" data-tip="Product documentation">
+                            <x-icon name="book" class="w-3.5 h-3.5" />Docs
+                        </a>
+                    @endif
+                    @if (\Illuminate\Support\Facades\Route::has('settings.audit.index') && $u && $u->isAdmin())
+                        <a href="{{ route('settings.audit.index') }}" class="strip-link hidden sm:inline-flex" data-tip="Every action taken in this panel">
+                            <x-icon name="book" class="w-3.5 h-3.5" />Audit
+                        </a>
+                    @endif
+                </div>
                 <div class="flex items-center gap-2 sm:gap-3">
                     <span class="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-400/20">
                         <span class="relative flex h-1.5 w-1.5">
@@ -45,7 +106,7 @@
                     <span class="hidden sm:inline-block h-5 w-px bg-white/10"></span>
                     <x-dropdown align="right">
                         <x-slot:trigger>
-                            <button class="inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-white/10 transition">
+                            <button class="inline-flex items-center gap-2 rounded-full border border-white/15 py-1 pl-1 pr-2 transition hover:border-white/50 hover:bg-white/10" data-tip="Account menu">
                                 <span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-brand-500/20 text-brand-200 text-xs font-semibold ring-1 ring-brand-400/40">{{ $initials }}</span>
                                 <span class="hidden sm:block text-xs font-medium text-slate-200 max-w-[8rem] truncate">{{ \Illuminate\Support\Str::of($u?->name ?? 'Admin')->explode(' ')->first() }}</span>
                                 <x-icon name="chevron-down" class="w-4 h-4 text-slate-400" />
@@ -76,63 +137,42 @@
         </div>
     </div>
 
-    {{-- Main navbar (light, sticky, mobile-friendly). Grouped into a few
-         top-level items; related sections collapse under dropdowns. --}}
-    @php
-        $nav = [
-            ['type' => 'link', 'label' => 'Dashboard', 'href' => route('dashboard'), 'icon' => 'dashboard',
-                'active' => request()->routeIs('dashboard')],
-            ['type' => 'group', 'label' => 'Licensing', 'icon' => 'license-key',
-                'active' => request()->routeIs('licenses.*', 'customers.*', 'activations.*'),
-                'items' => [
-                    ['Licenses', route('licenses.index'), 'license-key', request()->routeIs('licenses.*')],
-                    ['Customers', route('customers.index'), 'users', request()->routeIs('customers.*')],
-                    ['Activations', route('activations.index'), 'check-circle', request()->routeIs('activations.*')],
-                ]],
-            ['type' => 'group', 'label' => 'Catalog', 'icon' => 'archive',
-                'active' => request()->routeIs('products.*', 'plans.*'),
-                'items' => [
-                    ['Products', route('products.index'), 'archive', request()->routeIs('products.*')],
-                    ['Plans', route('plans.index'), 'database', request()->routeIs('plans.*')],
-                ]],
-            ['type' => 'group', 'label' => 'Servers', 'icon' => 'server',
-                'active' => request()->routeIs('servers.*', 'locations.*'),
-                'items' => [
-                    ['License Servers', route('servers.index'), 'server', request()->routeIs('servers.*')],
-                    ['Locations', route('locations.index'), 'home', request()->routeIs('locations.*')],
-                ]],
-        ];
-        // If the current route is inside a top-nav group, expose that group's items
-        // so the layout can render a left menu for it (same pattern as settings).
-        $activeGroupItems = null;
-        foreach ($nav as $navItem) {
-            if (($navItem['type'] ?? '') === 'group' && ($navItem['active'] ?? false)) {
-                $activeGroupItems = $navItem['items'];
-                break;
-            }
-        }
-    @endphp
-    <header x-data="{ mobileOpen: false }" class="bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80 border-b border-slate-200 sticky top-0 z-30">
+    {{-- Tier two: the white main navbar, as a THREE-COLUMN GRID (1fr auto 1fr).
+         Brand left, nav centered, actions right. A flex row with justify-center
+         does not hold here: whichever outer group is wider pushes the nav off
+         center, and it drifts again the moment a button label changes. --}}
+    <div class="bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80 border-b border-slate-200">
         <div class="{{ $maxWidth }} mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex h-14 items-center justify-between gap-3">
+            <div class="grid h-14 items-center gap-3" style="grid-template-columns:1fr auto 1fr">
                 <div class="flex items-center gap-1 min-w-0">
-                    <button type="button" @click="mobileOpen = !mobileOpen" :aria-expanded="mobileOpen.toString()" aria-label="Toggle menu"
-                        class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-600 hover:bg-slate-100 transition shrink-0">
+                    <button type="button" @click="mobileOpen = !mobileOpen" :aria-expanded="mobileOpen.toString()" aria-label="Toggle menu" data-tip="Menu"
+                        class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-transparent text-slate-600 hover:bg-slate-100 hover:border-slate-300 transition shrink-0">
                         <svg x-show="!mobileOpen" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M3.75 17.25h16.5" /></svg>
                         <svg x-show="mobileOpen" x-cloak class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                     </button>
-                    <nav class="hidden lg:flex items-center gap-1">
+                    {{-- The wordmark. No hover state of any kind: it is the
+                         identity, not a control. Focus ring still applies. --}}
+                    <a href="{{ route('dashboard') }}" class="brand min-w-0 shrink" aria-label="{{ config('brand.name') }} home">
+                        <x-brand />
+                    </a>
+                </div>
+                    <nav class="hidden lg:flex items-center gap-1 justify-self-center">
                         @foreach ($nav as $item)
                             @if ($item['type'] === 'link')
                                 <x-nav-link :href="$item['href']" :icon="$item['icon']" :active="$item['active']">{{ $item['label'] }}</x-nav-link>
                             @else
                                 @php $gActive = $item['active']; @endphp
                                 <div x-data="{ open: false }" class="relative" @click.outside="open = false" @keydown.escape="open = false">
+                                    {{-- A real border, reserved transparent at rest, whose COLOR
+                                         changes on hover. These were rings: a ring is a
+                                         box-shadow, so an edge check sees nothing, and the
+                                         resting ring never changed color anyway, which means
+                                         the edge said nothing under the pointer either. --}}
                                     <button type="button" @click="open = !open" :aria-expanded="open.toString()"
                                         @class([
-                                            'inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition ring-1 ring-inset',
-                                            'text-brand-700 bg-brand-50 ring-brand-200' => $gActive,
-                                            'text-slate-600 ring-transparent hover:text-slate-900 hover:bg-slate-100 hover:ring-slate-200' => ! $gActive,
+                                            'inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition',
+                                            'text-brand-700 bg-brand-50 border-brand-200 hover:border-brand-500' => $gActive,
+                                            'text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-100 hover:border-brand-400' => ! $gActive,
                                         ])>
                                         <x-icon :name="$item['icon']" class="w-4 h-4 shrink-0" />
                                         {{ $item['label'] }}
@@ -142,11 +182,9 @@
                                          class="absolute left-0 z-40 mt-2 w-56 origin-top-left rounded-lg bg-white shadow-lg ring-1 ring-slate-200 py-1"
                                          @click="open = false">
                                         @foreach ($item['items'] as [$label, $href, $icon, $active])
-                                            <a href="{{ $href }}" @class([
-                                                'flex items-center gap-2.5 px-3 py-2 text-sm transition',
-                                                'text-brand-700 bg-brand-50 font-medium' => $active,
-                                                'text-slate-700 hover:bg-slate-100' => ! $active,
-                                            ])>
+                                            {{-- Rows in a column of identical rows: full border on all
+                                                 four sides, not a fill on its own. --}}
+                                            <a href="{{ $href }}" class="menu-row {{ $active ? 'is-current' : 'text-slate-700' }}" @if ($active) aria-current="page" @endif>
                                                 <x-icon :name="$icon" class="w-4 h-4 shrink-0 {{ $active ? 'text-brand-600' : 'text-slate-400' }}" /> {{ $label }}
                                             </a>
                                         @endforeach
@@ -155,8 +193,7 @@
                             @endif
                         @endforeach
                     </nav>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-2 justify-self-end shrink-0">
                     <x-button href="{{ route('licenses.create') }}" icon="plus" size="sm"><span class="hidden sm:inline">Issue License</span><span class="sm:hidden">Issue</span></x-button>
                 </div>
             </div>
@@ -168,23 +205,15 @@
             <nav class="{{ $maxWidth }} mx-auto px-4 sm:px-6 py-3 space-y-3">
                 @foreach ($nav as $item)
                     @if ($item['type'] === 'link')
-                        <a href="{{ $item['href'] }}" @class([
-                            'flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition',
-                            'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200' => $item['active'],
-                            'text-slate-600 hover:bg-slate-100' => ! $item['active'],
-                        ])>
+                        <a href="{{ $item['href'] }}" class="menu-row {{ $item['active'] ? 'is-current' : 'text-slate-600' }}" @if ($item['active']) aria-current="page" @endif>
                             <x-icon :name="$item['icon']" class="w-4 h-4 shrink-0" /> {{ $item['label'] }}
                         </a>
                     @else
                         <div>
-                            <p class="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{{ $item['label'] }}</p>
+                            <p class="st-group" style="padding-left:.75rem">{{ $item['label'] }}</p>
                             <div class="grid grid-cols-2 gap-1.5">
                                 @foreach ($item['items'] as [$label, $href, $icon, $active])
-                                    <a href="{{ $href }}" @class([
-                                        'flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition',
-                                        'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200' => $active,
-                                        'text-slate-600 hover:bg-slate-100' => ! $active,
-                                    ])>
+                                    <a href="{{ $href }}" class="menu-row {{ $active ? 'is-current' : 'text-slate-600' }}" @if ($active) aria-current="page" @endif>
                                         <x-icon :name="$icon" class="w-4 h-4 shrink-0" /> {{ $label }}
                                     </a>
                                 @endforeach
@@ -194,7 +223,8 @@
                 @endforeach
             </nav>
         </div>
-    </header>
+    </div>
+</header>
 
     {{-- Breadcrumbs (auto-derived from the current route + page title) --}}
     @php
@@ -257,23 +287,35 @@
                     <div>{{ $slot }}</div>
                 </div>
             @elseif ($activeGroupItems)
-                <div class="settings-shell">
-                    <aside class="settings-aside"><x-side-menu :items="$activeGroupItems" /></aside>
-                    <div>{{ $slot }}</div>
+                {{-- A nav group gets a segmented control, NOT a left rail.
+                     The rail held three or four items beside a twenty-five row
+                     table: a tall empty column down the left, and a table
+                     squeezed until Key, Product and Customer all truncated. The
+                     same choices across the top cost one row and give the width
+                     back. Settings keeps its rail - it has twenty entries in
+                     four groups, which is a rail's actual job. --}}
+                <div class="mb-5 flex">
+                    <nav class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1" aria-label="Section">
+                        @foreach ($activeGroupItems as [$label, $href, $icon, $active])
+                            <a href="{{ $href }}" @if ($active) aria-current="page" @endif
+                               @class([
+                                   'inline-flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm transition',
+                                   'border-slate-200 bg-white font-medium text-brand-700 shadow-sm' => $active,
+                                   'border-transparent text-slate-600 hover:border-slate-300 hover:bg-white/70 hover:text-slate-900' => ! $active,
+                               ])>
+                                <x-icon :name="$icon" class="w-4 h-4 shrink-0" />{{ $label }}
+                            </a>
+                        @endforeach
+                    </nav>
                 </div>
+                {{ $slot }}
             @else
                 {{ $slot }}
             @endif
         </div>
     </main>
 
-    {{-- Footer --}}
-    <footer class="border-t border-slate-200 bg-white">
-        <div class="{{ $maxWidth }} mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <span>{{ config('brand.name') }} &middot; {{ config('brand.tagline') }}</span>
-            <span class="tabular">v{{ \App\Services\UpdateService::currentVersion() }} &middot; kopia 0.23.1</span>
-        </div>
-    </footer>
+    <x-site-footer :nav="$nav" :max-width="$maxWidth" />
 
 </div>
 
@@ -305,7 +347,15 @@
             return tip;
         }
         function show(el) {
+            // Read title as well as data-tip, and TAKE THE TITLE OFF, or the
+            // browser's own tooltip appears underneath the styled one and you
+            // get both. Existing markup carrying a plain title keeps working.
             var t = el.getAttribute('data-tip');
+            if (!t && el.getAttribute('title')) {
+                t = el.getAttribute('title');
+                el.setAttribute('data-tip', t);
+                el.removeAttribute('title');
+            }
             if (!t) return;
             var n = ensure();
             n.textContent = t;
@@ -320,8 +370,16 @@
             n.style.opacity = '1';
         }
         function hide() { if (tip) { tip.style.opacity = '0'; tip.style.display = 'none'; } }
-        document.addEventListener('mouseover', function (e) { var el = e.target.closest('[data-tip]'); if (el) show(el); });
-        document.addEventListener('mouseout', function (e) { var el = e.target.closest('[data-tip]'); if (el) hide(); });
+        var SEL = '[data-tip],[title]';
+        document.addEventListener('mouseover', function (e) { var el = e.target.closest(SEL); if (el) show(el); });
+        document.addEventListener('mouseout', function (e) { var el = e.target.closest(SEL); if (el) hide(); });
+        // Keyboard users get it too, and a tap has to be able to dismiss it: a
+        // touchscreen fires mouseenter and never mouseleave, so without the
+        // click and Escape handlers a tapped tooltip stays on screen for good.
+        document.addEventListener('focusin', function (e) { var el = e.target.closest(SEL); if (el) show(el); });
+        document.addEventListener('focusout', hide);
+        document.addEventListener('click', hide, true);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
         document.addEventListener('scroll', hide, true);
         window.addEventListener('resize', hide);
     })();

@@ -1,10 +1,10 @@
 @props(['name', 'title' => null, 'icon' => null, 'tone' => 'default', 'maxWidth' => 'max-w-lg'])
 @php
     $toneChip = [
-        'default' => 'bg-brand-50 text-brand-600 ring-brand-200',
-        'danger' => 'bg-rose-50 text-rose-600 ring-rose-200',
-        'warn' => 'bg-amber-50 text-amber-600 ring-amber-200',
-    ][$tone] ?? 'bg-brand-50 text-brand-600 ring-brand-200';
+        'default' => 'bg-brand-50 text-brand-600 border-brand-200',
+        'danger' => 'bg-rose-50 text-rose-600 border-rose-200',
+        'warn' => 'bg-amber-50 text-amber-600 border-amber-200',
+    ][$tone] ?? 'bg-brand-50 text-brand-600 border-brand-200';
 @endphp
 {{-- Accessible modal (replaces native confirm/alert/prompt).
      Open:  $dispatch('open-modal', '{{ $name }}')   Close: $dispatch('close-modal', '{{ $name }}') --}}
@@ -24,10 +24,10 @@
          x-transition:leave="transition ease-in duration-150"
          x-transition:leave-start="opacity-100 scale-100"
          x-transition:leave-end="opacity-0 scale-95"
-         class="relative w-full {{ $maxWidth }} bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200 overflow-hidden text-left">
+         class="relative w-full {{ $maxWidth }} bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-left">
         <div class="flex items-start gap-4 px-6 pt-6">
             @if ($icon)
-                <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl ring-1 shrink-0 {{ $toneChip }}">
+                <span class="inline-flex items-center justify-center w-10 h-10 rounded-xl border shrink-0 {{ $toneChip }}">
                     <x-icon :name="$icon" class="w-5 h-5" />
                 </span>
             @endif

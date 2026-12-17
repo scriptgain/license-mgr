@@ -46,20 +46,29 @@ class DashboardController extends Controller
         ];
         $distTotal = array_sum($statusDist);
 
-        // 14-day activation trend. One query, bucketed per day in PHP so it stays
-        // portable across SQLite/MySQL.
+        // 14-day activation trend, bucketed in SQL rather than in PHP. The
+        // previous version hydrated every activation in the window into Eloquent
+        // models and then filtered that collection once per day; the same shape in
+        // monitor-mgr peaked at 344 MB against a 256 MB pool and 500'd the
+        // dashboard once the table grew. DATE() is available on both SQLite and
+        // MySQL, so the portability the old comment protected still holds.
+        // app.timezone is UTC and timestamps are stored in it, so DATE() and
+        // startOfDay() agree on day boundaries.
         $since = now()->subDays(13)->startOfDay();
-        $recentActivations = Activation::visibleTo($user)
+        $buckets = Activation::visibleTo($user)
             ->where('created_at', '>=', $since)
-            ->get(['created_at']);
+            ->groupBy('day')
+            ->selectRaw('DATE(created_at) as day')
+            ->selectRaw('COUNT(*) as total')
+            ->get()
+            ->keyBy('day');
 
-        $activity = collect(range(0, 13))->map(function ($i) use ($recentActivations) {
+        $activity = collect(range(0, 13))->map(function ($i) use ($buckets) {
             $day = now()->subDays(13 - $i)->startOfDay();
-            $next = $day->copy()->addDay();
 
             return [
                 'label' => $day->format('M j'),
-                'total' => $recentActivations->filter(fn ($a) => $a->created_at >= $day && $a->created_at < $next)->count(),
+                'total' => (int) ($buckets->get($day->format('Y-m-d'))->total ?? 0),
             ];
         })->all();
 

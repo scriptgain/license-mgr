@@ -35,7 +35,7 @@ class OnlineLicenseCheck
     {
         $s = Setting::get('license_online_state');
 
-        return ($s === null || $s === '' ) ? null : $s;
+        return ($s === null || $s === '') ? null : $s;
     }
 
     /**
@@ -142,6 +142,62 @@ class OnlineLicenseCheck
     }
 
     /**
+     * Is this a fresh answer to THIS check, or a recording of an old one?
+     *
+     * Returns a human-readable reason when the response cannot be trusted as
+     * fresh, or null when it can. It never concludes that a license is invalid:
+     * every caller turns a reason into `inconclusive`, which records the error
+     * and leaves the lock state untouched. From here a replay attempt and a
+     * drifting clock are indistinguishable, and neither may take a paying
+     * customer offline.
+     *
+     * Two independent tests, matching the issuing side in scriptgain.com's
+     * LicenseValidator::signed():
+     *   - the nonce is echoed INSIDE the signed payload, so a matching value
+     *     proves the signature was produced for this request and not replayed;
+     *   - issued_at is signed too, so a captured response ages out on its own.
+     */
+    private function freshnessProblem(array $response, string $nonce): ?string
+    {
+        // ScriptGain omits the nonce entirely for clients that never sent one.
+        // We always send one, so an absent echo means an older validation
+        // server rather than a forgery - fall through to the time test instead
+        // of refusing, which is what keeps an older vendor deployment working.
+        $echoed = $response['nonce'] ?? null;
+        if (is_string($echoed) && $echoed !== '' && ! hash_equals($nonce, $echoed)) {
+            return 'Validation response did not echo this check\'s nonce; ignoring.';
+        }
+
+        $issuedAt = $response['issued_at'] ?? null;
+        if (! is_string($issuedAt) || $issuedAt === '') {
+            return 'Validation response carried no issue time; ignoring.';
+        }
+
+        try {
+            $issued = Carbon::parse($issuedAt);
+        } catch (\Throwable) {
+            return 'Validation response carried an unreadable issue time; ignoring.';
+        }
+
+        $maxAge = max(1, (int) config('licensing.response_max_age_minutes', 10));
+        $skew = max(0, (int) config('licensing.response_skew_minutes', 5));
+        $now = Carbon::now();
+
+        // Skew is allowed in both directions: the vendor's clock and ours are
+        // independent, and a response that looks slightly future-dated is a
+        // clock difference, not an attack.
+        if ($issued->greaterThan($now->copy()->addMinutes($skew))) {
+            return 'Validation response is dated in the future; ignoring.';
+        }
+
+        if ($issued->lessThan($now->copy()->subMinutes($maxAge + $skew))) {
+            return "Validation response was issued more than {$maxAge} minutes ago; ignoring.";
+        }
+
+        return null;
+    }
+
+    /**
      * On a genuine online validation, fetch this instance's signed offline .lic
      * from the vendor and hand it to the OfflineLicenseVerifier so the offline
      * path is satisfied without a manual upload.
@@ -193,7 +249,7 @@ class OnlineLicenseCheck
         Setting::put('license_online_last_error', null);
 
         // Capture the signed version/download info for the self-updater.
-        \App\Services\UpdateService::recordFromLicense($response);
+        UpdateService::recordFromLicense($response);
     }
 
     /**
